@@ -9,6 +9,75 @@ extension UITests {
     @Suite struct SettingsAndClipboardTests {
         /// The Settings window holds Explorer's own settings and nothing else: its switches say what they
         /// are, change them, and follow a change made elsewhere.
+        /// Settings lists what is left out of filing in one place: every excluded item in order, one that is no
+        /// longer there said to be not found, each with a button that takes it back in; and it follows a change
+        /// made with the context menu while it is open.
+        @Test func theSettingsWindowListsWhatIsExcludedFromFiling() throws {
+            defer { HiddenWindows.closeAll() }
+            let saved = UserDefaults.standard.object(forKey: FilingExclusions.key)
+            defer { UserDefaults.standard.set(saved, forKey: FilingExclusions.key) }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("explorer-tests-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let tag = UUID().uuidString.prefix(8)
+            let here = "Downloads/kept-\(tag)", gone = "Downloads/gone-\(tag)", later = "Desktop/later-\(tag)"
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(here), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(later), withIntermediateDirectories: true)
+            UserDefaults.standard.set([gone, here], forKey: FilingExclusions.key)
+
+            let world = TestWorld()
+            world.windows.parksWindows = true
+            var records = FilingRecords.inMemory()
+            records.asking = FilingAsking(home: root, reading: .bytes, runs: FilingRunStore(), setup: .inMemory(key: nil, automatic: false),
+                                          model: { _ in FilingAutopilotTests.Model() })
+            world.services.useFiling(records)
+            let controller = SettingsWindowController(services: world.services)
+            controller.show()
+            #expect(world.windows.problems.isEmpty)
+            // In order of path: "gone-…" before "kept-…".
+            #expect(controller.model.exclusions == [FilingExclusionRow(path: gone, exists: false), FilingExclusionRow(path: here, exists: true)])
+
+            // The remove button on a row.
+            controller.include(gone)
+            #expect(controller.model.exclusions == [FilingExclusionRow(path: here, exists: true)])
+            #expect(FilingExclusions.current() == [here])
+
+            // Excluded with the context menu meanwhile: the list follows.
+            FilingExclusions.set([later], excluded: true)
+            #expect(controller.model.exclusions?.map(\.path) == [later, here])
+
+            // Without filing there is no list.
+            let without = SettingsWindowController(services: TestWorld().services)
+            without.refresh()
+            #expect(without.model.exclusions == nil)
+        }
+
+        /// A picture of Settings with the Filing section: three excluded folders and one that is gone.
+        @Test(.enabled(if: HiddenWindows.picturesPossible)) func pictureOfTheExclusionsInSettings() async throws {
+            defer { HiddenWindows.closeAll() }
+            let saved = UserDefaults.standard.object(forKey: FilingExclusions.key)
+            defer { UserDefaults.standard.set(saved, forKey: FilingExclusions.key) }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("explorer-tests-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            for folder in ["Downloads/BuildLoop", "Downloads/zyx", "Downloads/zz3d"] {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+            }
+            UserDefaults.standard.set(["Downloads/BuildLoop", "Downloads/Old Project", "Downloads/zyx", "Downloads/zz3d"], forKey: FilingExclusions.key)
+            let world = TestWorld()
+            world.windows.parksWindows = true
+            var records = FilingRecords.inMemory()
+            records.asking = FilingAsking(home: root, reading: .bytes, runs: FilingRunStore(), setup: .inMemory(key: nil, automatic: false),
+                                          model: { _ in FilingAutopilotTests.Model() })
+            world.services.useFiling(records)
+            let controller = SettingsWindowController(services: world.services)
+            controller.show()
+            let window = try #require(controller.window)
+            try HiddenWindows.show(window, .belowDesktop)
+            await HiddenWindows.settle(0.4)
+            try HiddenWindows.checkNothingVisible()
+            try HiddenWindows.saveSnapshot(window, named: "settings-filing-exclusions")
+            window.close()
+        }
+
         @Test func theSettingsWindowChangesExplorersOwnSettings() throws {
             defer { HiddenWindows.closeAll() }
             let world = TestWorld()

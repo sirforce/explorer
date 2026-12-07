@@ -8,6 +8,8 @@ import Foundation
 public nonisolated enum FilingExclusions {
     /// Where the list is kept.
     public static let key = "FilingExcludedItems"
+    /// Posted when the list changes (the context menu, Settings), so that what shows it can follow.
+    public static let changed = Notification.Name("ExplorerFilingExclusionsChanged")
 
     /// The paths left out now.
     public static func current(in defaults: UserDefaults = .standard) -> Set<String> {
@@ -19,6 +21,7 @@ public nonisolated enum FilingExclusions {
         var all = current(in: defaults)
         if excluded { all.formUnion(paths) } else { all.subtract(paths) }
         defaults.set(all.sorted(), forKey: key)
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     /// The item's path from the home when it lies at the top of Downloads or the Desktop (where filing finds

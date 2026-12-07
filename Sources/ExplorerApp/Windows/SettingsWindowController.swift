@@ -54,6 +54,15 @@ struct SettingsSection: Identifiable, Equatable {
     ]
 }
 
+/// One item left out of filing, as Settings lists it.
+struct FilingExclusionRow: Identifiable, Equatable {
+    /// Its path from the home ("Downloads/zyx").
+    var path: String
+    /// False when nothing is at that path any more (renamed, moved or deleted): it can be removed from the list.
+    var exists: Bool
+    var id: String { path }
+}
+
 /// Where the model that reads pictures is, when it is not simply in place.
 enum PictureModelDownload: Equatable {
     /// On its way: how far, from 0 to 1.
@@ -70,6 +79,9 @@ final class SettingsModel: ObservableObject {
     @Published var hidden: Set<ExplorerSetting> = []
     @Published var disabled: Set<ExplorerSetting> = []
     @Published var pictureModel: PictureModelDownload?
+    /// What is left out of filing (`FilingExclusions`), in order; nil where there is no filing (the section is not
+    /// shown).
+    @Published var exclusions: [FilingExclusionRow]?
 
     /// The groups with a switch to show, each with the switches it shows.
     var sections: [SettingsSection] {
@@ -100,11 +112,15 @@ final class SettingsWindowController: NSObject {
     /// Hears from the search by meaning while the window is open.
     private var listening: Task<Void, Never>?
     private var closing: NSObjectProtocol?
+    private var exclusionsChanged: NSObjectProtocol?
 
     init(services: AppServices) {
         self.services = services
         super.init()
         services.settings.observe(self) { [weak self] _ in self?.refresh() }
+        exclusionsChanged = NotificationCenter.default.addObserver(forName: FilingExclusions.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
     }
 
     /// Shows the app's Settings window, making it the first time.
@@ -168,6 +184,41 @@ final class SettingsWindowController: NSObject {
         if model.hidden != hidden { model.hidden = hidden }
         if model.disabled != disabled { model.disabled = disabled }
         if !on.contains(.pictures), model.pictureModel != nil { model.pictureModel = nil }
+        let rows = services.filing?.asking.map { asking in
+            FilingExclusions.current().sorted().map { path in
+                FilingExclusionRow(path: path, exists: FileManager.default.fileExists(atPath: asking.home.appendingPathComponent(path).path))
+            }
+        }
+        if model.exclusions != rows { model.exclusions = rows }
+    }
+
+    /// Takes an item back into filing: the remove button on its row.
+    func include(_ path: String) {
+        FilingExclusions.set([path], excluded: false)
+        refresh()
+    }
+
+    /// The Add… button: items at the top of Downloads or the Desktop, chosen in an Open panel, are left out of
+    /// filing. Anything chosen elsewhere is not filing's to leave out, and is said to be so.
+    func addExclusions() {
+        guard let home = services.filing?.asking?.home, let window else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.directoryURL = home.appendingPathComponent("Downloads", isDirectory: true)
+        panel.message = "Choose files or folders in Downloads or on the Desktop to leave out of Filing."
+        panel.prompt = "Exclude"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let self else { return }
+                let paths = panel.urls.compactMap { FilingExclusions.path(of: $0, home: home) }
+                if !paths.isEmpty { FilingExclusions.set(paths, excluded: true) }
+                if paths.count < panel.urls.count { self.services.feedback.errorSound() }
+                self.refresh()
+            }
+        }
     }
 
     /// Switches a setting, as its switch in the window does.
@@ -229,7 +280,8 @@ final class SettingsWindowController: NSObject {
                                     backing: .buffered, defer: true)
         window.title = "Explorer Settings"
         window.isReleasedWhenClosed = false
-        let view = SettingsView(model: model, set: { [weak self] in self?.set($0, $1) }, download: { [weak self] in self?.downloadPictureModel() })
+        let view = SettingsView(model: model, set: { [weak self] in self?.set($0, $1) }, download: { [weak self] in self?.downloadPictureModel() },
+                                include: { [weak self] in self?.include($0) }, add: { [weak self] in self?.addExclusions() })
         let hosting = NSHostingController(rootView: view)
         // (The window is as tall as the form, and follows it when a line comes or goes.)
         hosting.sizingOptions = [.preferredContentSize]
@@ -251,6 +303,8 @@ private struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     let set: (ExplorerSetting, Bool) -> Void
     let download: () -> Void
+    let include: (String) -> Void
+    let add: () -> Void
 
     var body: some View {
         Form {
@@ -264,6 +318,7 @@ private struct SettingsView: View {
                     if let title = section.title { Text(title) }
                 }
             }
+            if let exclusions = model.exclusions { filing(exclusions) }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
@@ -275,6 +330,35 @@ private struct SettingsView: View {
         let toggle = Toggle(setting.title, isOn: Binding(get: { model.on.contains(setting) }, set: { set(setting, $0) }))
             .disabled(model.disabled.contains(setting))
         if let help = setting.help { toggle.help(help) } else { toggle }
+    }
+
+    /// Filing: what is left out of it, each with a button that takes it back in, and Add… for more.
+    @ViewBuilder private func filing(_ rows: [FilingExclusionRow]) -> some View {
+        Section {
+            if rows.isEmpty {
+                Text("Nothing is excluded. Right-click an item in Downloads or on the Desktop and choose Exclude from Filing, or use Add…")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(rows) { row in
+                LabeledContent {
+                    Button { include(row.path) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Include in Filing again")
+                        .accessibilityLabel("Include \(row.path) in Filing again")
+                } label: {
+                    Text(row.path).lineLimit(1).truncationMode(.middle)
+                    if !row.exists { Text("Not found: renamed, moved or deleted") }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Add…", action: add)
+            }
+        } header: {
+            Text("Excluded from Filing")
+        } footer: {
+            Text("Excluded items are never read, sent to the model or counted.").foregroundStyle(.secondary)
+        }
     }
 
     /// The line under the switch for pictures while the model for it is not in place.
