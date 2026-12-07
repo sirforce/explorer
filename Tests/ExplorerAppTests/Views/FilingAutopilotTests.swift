@@ -115,6 +115,22 @@ import Testing
         #expect(paths.contains("Downloads/Mixed") && paths.contains("Downloads/Empty") && paths.contains("Downloads/Water.pdf"))
     }
 
+    /// What the user left out of filing is never a new item; a folder too large to list costs one item.
+    @Test func excludedItemsAreNoNewItemsAndALargeFolderCountsAsOne() throws {
+        let home = try Home()
+        try FileManager.default.createDirectory(at: home.url.appendingPathComponent("Downloads/zz3d"), withIntermediateDirectories: true)
+        for number in 1...250 { try home.make("Downloads/zz3d/part\(number).stl", "solid", age: 600) }
+        let all = Set(FilingAutopilot.looseItems(home: home.url, excluded: []).map(\.path))
+        #expect(all.contains("Downloads/zz3d") && all.contains("Downloads/Water.pdf"))
+        let left = Set(FilingAutopilot.looseItems(home: home.url, excluded: ["Downloads/zz3d", "Downloads/Water.pdf"]).map(\.path))
+        #expect(!left.contains("Downloads/zz3d") && !left.contains("Downloads/Water.pdf") && left.contains("Desktop/notes.txt"))
+        #expect(FilingAutopilot.itemCounts(home: home.url, paths: ["Downloads/zz3d"])["Downloads/zz3d"] == 1)
+        // Kept by path from the home, for items at the top of Downloads or the Desktop only.
+        #expect(FilingExclusions.path(of: home.url.appendingPathComponent("Downloads/zz3d"), home: home.url) == "Downloads/zz3d")
+        #expect(FilingExclusions.path(of: home.url.appendingPathComponent("Downloads/zz3d/part1.stl"), home: home.url) == nil)
+        #expect(FilingExclusions.path(of: home.url.appendingPathComponent("Documents/Bills"), home: home.url) == nil)
+    }
+
     @Test func newItemsAreGatheredThenAskedAboutOnce() async throws {
         let home = try Home()
         let (autopilot, model, records) = setUp(home)
@@ -632,6 +648,8 @@ import Testing
         for number in 0..<600 { try home.make("Downloads/Camera roll/IMG_\(number).jpg", "p", age: 900) }
         try FileManager.default.setAttributes([.modificationDate: home.start.addingTimeInterval(-900)], ofItemAtPath: big.path)
         let (autopilot, model, records) = setUp(home)
+        // Folders this large are listed item by item here (above `HomeSurvey.mostListed` they cost one item).
+        autopilot.mostListed = HomeSurvey.mostInside
         _ = await autopilot.check(now: home.start)
         let run = try #require(await autopilot.check(now: home.start + 10 * minute))
         // Everything else was asked about; the large folder waits, and the page says so.
@@ -661,6 +679,8 @@ import Testing
         try album("Album one", of: 300, in: home)
         try album("Album two", of: 300, in: home)
         let (autopilot, model, records) = setUp(home)
+        // Folders this large are listed item by item here (above `HomeSurvey.mostListed` they cost one item).
+        autopilot.mostListed = HomeSurvey.mostInside
         _ = await autopilot.check(now: home.start)
         _ = try #require(await autopilot.check(now: home.start + 10 * minute))
         let first = model.asked.joined()
@@ -680,6 +700,8 @@ import Testing
         let home = try Home()
         try album("Camera roll", of: 600, in: home)
         let (autopilot, _, records) = setUp(home, limit: 10)
+        // Folders this large are listed item by item here (above `HomeSurvey.mostListed` they cost one item).
+        autopilot.mostListed = HomeSurvey.mostInside
         let money = records.asking!.money
         _ = await autopilot.check(now: home.start)
         _ = await autopilot.check(now: home.start + 10 * minute)

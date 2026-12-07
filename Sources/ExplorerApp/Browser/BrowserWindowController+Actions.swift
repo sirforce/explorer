@@ -657,6 +657,22 @@ extension BrowserWindowController {
         quickLook.toggle()
     }
 
+    /// The selected items at the top of Downloads or the Desktop, as paths from the home: what "Exclude from
+    /// Filing" works on.
+    var filingExclusionPaths: [String] {
+        guard let home = services.filing?.asking?.home else { return [] }
+        return content.selectedItems.compactMap { FilingExclusions.path(of: $0.url, home: home) }
+    }
+
+    /// The context menu's Exclude from Filing: the selected loose items are left out of filing, or, when every one
+    /// of them is left out already (the item is ticked), taken back in.
+    @objc public func toggleFilingExclusion(_ sender: Any?) {
+        let paths = filingExclusionPaths
+        guard !paths.isEmpty else { return }
+        let allExcluded = FilingExclusions.current().isSuperset(of: paths)
+        FilingExclusions.set(paths, excluded: !allExcluded)
+    }
+
     /// The context menu's Transcribe for Semantic Search: the selected films and sound files that Semantic Search
     /// reads are transcribed soon, before anything else, whatever Settings says of sound files. One transcribed
     /// already, as it is now, is not transcribed again.
@@ -938,6 +954,10 @@ extension BrowserWindowController {
         case #selector(toggleViewOptions(_:)):
             menuItem?.title = ViewOptionsController.shared?.isShown == true ? "Hide View Options" : "Show View Options"
             return true
+        case #selector(toggleFilingExclusion(_:)):
+            let paths = filingExclusionPaths
+            menuItem?.state = !paths.isEmpty && FilingExclusions.current().isSuperset(of: paths) ? .on : .off
+            return !editingText && !paths.isEmpty
         case #selector(transcribeSelection(_:)):
             return !editingText && selected.contains { services.semanticSearch?.canTranscribe($0.url) == true }
         case #selector(compressSelection(_:)):

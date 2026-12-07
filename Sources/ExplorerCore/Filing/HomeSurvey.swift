@@ -105,7 +105,7 @@ public struct HomeSurvey: Sendable {
         /// Everything in it at every depth, in the order of a walk: a folder's files in order of name, then each
         /// folder in it (itself, then what is in it). Empty for a folder shown by a summary.
         public var items: [File]
-        /// True for a folder holding more than a survey lists (`mostInside`): shown by its count and the names
+        /// True for a folder holding more than a survey lists (`mostListed`): shown by its count and the names
         /// at its top, and placed whole only.
         public var summarized = false
     }
@@ -128,8 +128,12 @@ public struct HomeSurvey: Sendable {
     }
     public static let mostFiles = 300_000
     static let mostCharacters = 300
-    /// A loose folder holding more items than this is not listed item by item (a safeguard for time and memory,
-    /// far above what a request should cost: what a run may cost is decided from the counts before it starts).
+    /// A loose folder holding more items than this is not listed item by item but shown by a summary (its count
+    /// and the names at its top) and placed whole: a project, a photo dump or a library of thousands of files
+    /// costs one item, not thousands, and is rarely taken apart by filing anyway.
+    public static let mostListed = 200
+    /// The most items of a folder that are counted (for a summary's count, for what a run may cost) or looked
+    /// through: a safeguard for time and memory.
     public static let mostInside = 10_000
     /// Of a folder shown by a summary, this many of the names at its top are shown.
     static let namesShown = 12
@@ -147,8 +151,11 @@ public struct HomeSurvey: Sendable {
     /// its path from the home, or by its whole path when it is outside the home. `only`: the loose items to read
     /// (paths as they are named to the model); the others are not looked at at all (reading a folder of pictures
     /// takes Vision half a second each).
+    ///
+    /// `excluded`: loose files and folders the user left out of filing (paths from the home, "Downloads/zyx"): not
+    /// read, not shown, not asked about. One dropped on the Filing page (`extra`) is asked about all the same.
     public static func make(home: URL, looseFolders: [String] = looseFolders, extra: [URL] = [], only: Set<String>? = nil, reading: Reading,
-                            mostFiles: Int = mostFiles) -> HomeSurvey {
+                            mostFiles: Int = mostFiles, excluded: Set<String> = [], mostListed: Int = mostListed) -> HomeSurvey {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey,
                                       .contentModificationDateKey, .fileSizeKey]
@@ -196,7 +203,7 @@ public struct HomeSurvey: Sendable {
                         count += 1
                     }
                     names.append(name)
-                    if items.count > mostInside { tooMany = true }
+                    if items.count > mostListed { tooMany = true }
                 }
                 for (child, childPath, values) in subfolders where !tooMany {
                     var entry = file(child, path: childPath, values: values)
@@ -217,7 +224,7 @@ public struct HomeSurvey: Sendable {
             let found = walk(url, path)
             top.files = found.files
             if tooMany {
-                top.files = mostInside
+                top.files = countInside(url)
                 top.text = found.names.prefix(namesShown).joined(separator: ", ") + (found.names.count > namesShown ? " and \(found.names.count - namesShown) more" : "")
                 return Folder(top: top, items: [], summarized: true)
             }
@@ -264,7 +271,7 @@ public struct HomeSurvey: Sendable {
         for top in looseFolders.sorted(by: { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }) {
             for url in entries(of: home.appendingPathComponent(top, isDirectory: true)) {
                 let name = url.lastPathComponent
-                guard only?.contains(top + "/" + name) ?? true,
+                guard only?.contains(top + "/" + name) ?? true, !excluded.contains(top + "/" + name),
                       let values = try? url.resourceValues(forKeys: Set(keys)), !skipped(name, values) else { continue }
                 // A git repository lying loose (or inside a loose folder) is one item, as a package is: it is never
                 // looked into, so nothing in it is suggested out of it (which took tracked files from it).
@@ -390,6 +397,27 @@ public struct HomeSurvey: Sendable {
         if leftOutEndings.contains(ending) { return true }
         guard let kind = UTType(filenameExtension: ending) else { return false }
         return [UTType.audio, .audiovisualContent, .archive, .diskImage].contains { kind.conforms(to: $0) }
+    }
+
+    /// How many items a folder holds at every depth, as a survey would list them (no hidden files, programs'
+    /// folders, the insides of packages and repositories, or left-out files), counted up to `mostInside`.
+    public static func countInside(_ folder: URL) -> Int {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey]
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return 0 }
+        var count = 0
+        while count < mostInside, let next = walker.nextObject() as? URL {
+            let name = next.lastPathComponent
+            guard let values = try? next.resourceValues(forKeys: Set(keys)), !skipped(name, values) else { continue }
+            if values.isDirectory == true && values.isPackage != true {
+                if programFolders.contains(name) || isRepository(next) { walker.skipDescendants() }
+                if programFolders.contains(name) { continue }
+            } else if isLeftOut(name) {
+                continue
+            }
+            count += 1
+        }
+        return count
     }
 
     /// True for a folder whose files are all left out (`isLeftOut`), at every depth, and that holds at least one:

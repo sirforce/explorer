@@ -30,6 +30,9 @@ import Foundation
     public nonisolated static let longestWait: TimeInterval = 30 * 60
     /// At most this many loose files and folders a run; the rest wait for the next look.
     public nonisolated static let mostPerRun = 200
+    /// A loose folder holding more items than this is one item, shown by a summary (`HomeSurvey.mostListed`).
+    /// Tests about what a large folder costs raise it.
+    var mostListed = HomeSurvey.mostListed
     public nonisolated static let pauseAfterFailure: TimeInterval = 30 * 60
     /// What is remembered as asked about is forgotten after this long (the file would grow for ever otherwise).
     nonisolated static let remembered: TimeInterval = 400 * 24 * 3600
@@ -167,6 +170,7 @@ import Foundation
         defer { asking.gate.release() }
         let model = asking.model(service)
         let only = Set(chosen.map(\.path))
+        let mostListed = self.mostListed
         let perItem = money.perItem(model: model.name)
         let work = Task.detached { () -> Outcome in
             // What it would cost is told from the counts, before anything is read. The smallest first: what fits
@@ -174,7 +178,7 @@ import Foundation
             func cost(_ items: Int) -> Double { Double(items) * perItem }
             var outcome = Outcome()
             var affordable: Set<String> = [], items = 0
-            for (path, count) in Self.itemCounts(home: home, paths: only).sorted(by: { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }) {
+            for (path, count) in Self.itemCounts(home: home, paths: only, mostListed: mostListed).sorted(by: { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }) {
                 if cost(items + count) <= most {
                     affordable.insert(path)
                     items += count
@@ -188,7 +192,7 @@ import Foundation
             }
             outcome.heldEstimate = cost(outcome.heldItems)
             guard !affordable.isEmpty else { return outcome }
-            let survey = HomeSurvey.make(home: home, only: affordable, reading: reading)
+            let survey = HomeSurvey.make(home: home, only: affordable, reading: reading, excluded: FilingExclusions.current(), mostListed: mostListed)
             var run = await FilingAssistant.run(survey: survey, model: model, only: affordable)
             run.automatic = true
             outcome.run = run
@@ -266,7 +270,8 @@ import Foundation
 
     /// The files, packages and folders at the top of the loose folders, in order of name. Only the top of each
     /// loose folder is listed: this is cheap enough for once a minute.
-    nonisolated static func looseItems(home: URL) -> [LooseItem] {
+    /// `excluded`: what the user left out of filing (`FilingExclusions`), never listed.
+    nonisolated static func looseItems(home: URL, excluded: Set<String> = FilingExclusions.current()) -> [LooseItem] {
         var found: [LooseItem] = []
         let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .contentModificationDateKey]
         for folder in HomeSurvey.looseFolders {
@@ -276,6 +281,7 @@ import Foundation
                 let name = url.lastPathComponent
                 guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true,
                       values.isRegularFile == true || values.isDirectory == true, name != "Icon\r",
+                      !excluded.contains(folder + "/" + name),
                       values.isDirectory == true && values.isPackage != true ? !HomeSurvey.holdsOnlyLeftOut(url) : !HomeSurvey.isLeftOut(name),
                       let changed = values.contentModificationDate else { continue }
                 found.append(LooseItem(path: folder + "/" + name, changed: changed,
@@ -287,7 +293,7 @@ import Foundation
 
     /// How many items asking about each of `paths` would show a model: 1 for a file, and for a folder itself and
     /// everything in it at every depth (as `HomeSurvey` lists it), counted without reading anything.
-    nonisolated static func itemCounts(home: URL, paths: Set<String>) -> [String: Int] {
+    nonisolated static func itemCounts(home: URL, paths: Set<String>, mostListed: Int = HomeSurvey.mostListed) -> [String: Int] {
         var counts: [String: Int] = [:]
         for path in paths {
             counts[path] = 1
@@ -297,7 +303,7 @@ import Foundation
             let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey],
                                                         options: [.skipsHiddenFiles, .skipsPackageDescendants])
             var inside = 0
-            while inside <= HomeSurvey.mostInside, let next = walker?.nextObject() as? URL {
+            while inside <= mostListed, let next = walker?.nextObject() as? URL {
                 if (try? next.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                     if HomeSurvey.isProgramFolder(next.lastPathComponent) {
                         walker?.skipDescendants()
@@ -311,8 +317,8 @@ import Foundation
                 }
                 inside += 1
             }
-            // A folder too large to list is shown by a summary: one item.
-            if inside <= HomeSurvey.mostInside { counts[path] = 1 + inside }
+            // A folder too large to list (`HomeSurvey.mostListed`) is shown by a summary: one item.
+            if inside <= mostListed { counts[path] = 1 + inside }
         }
         return counts
     }

@@ -117,6 +117,11 @@ enum ContextMenus {
         _ = add("Duplicate", #selector(BrowserWindowController.duplicateSelection(_:)))
         _ = add("Make Alias", #selector(BrowserWindowController.makeAlias(_:)))
         _ = add("Quick Look", #selector(BrowserWindowController.quickLookSelection(_:)))
+        // Items at the top of Downloads or the Desktop: left out of filing, or taken back in (`toggleFilingExclusion`;
+        // its title and tick are set when the menu is validated).
+        if let home = window.services.filing?.asking?.home, items.contains(where: { FilingExclusions.path(of: $0.url, home: home) != nil }) {
+            _ = add("Exclude from Filing", #selector(BrowserWindowController.toggleFilingExclusion(_:)))
+        }
         // Films and sound files Semantic Search reads: transcribed now, by hand (`transcribeSelection`).
         if let search = window.services.semanticSearch, items.contains(where: { search.canTranscribe($0.url) }) {
             _ = add("Transcribe for Semantic Search", #selector(BrowserWindowController.transcribeSelection(_:)))

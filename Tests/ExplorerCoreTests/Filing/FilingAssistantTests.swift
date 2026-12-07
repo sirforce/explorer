@@ -322,6 +322,40 @@ import Testing
         #expect(!HomeSurvey.isLeftOut("README") && !HomeSurvey.isLeftOut("x.pdf") && !HomeSurvey.isLeftOut("x.jpg") && !HomeSurvey.isLeftOut("x.docx"))
     }
 
+    /// A loose folder holding more than `mostListed` items is shown by a summary with its real count and placed
+    /// whole: one item, not hundreds. A folder at or under it is listed item by item as before.
+    @Test func aLargeLooseFolderIsOneItemWithItsCount() throws {
+        let home = try Home()
+        func make(_ folder: String, _ count: Int) throws {
+            let url = home.home.appendingPathComponent("Downloads/\(folder)")
+            try FileManager.default.createDirectory(at: url.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+            for number in 1...count { try Data("let x = \(number)".utf8).write(to: url.appendingPathComponent("Sources/file\(number).swift")) }
+        }
+        try make("BuildLoop", 250)
+        try make("Small", 150)
+        let survey = home.survey()
+        let big = try #require(survey.looseFolders.first { $0.top.path == "Downloads/BuildLoop" })
+        #expect(big.summarized && big.items.isEmpty)
+        // The folder Sources and its 250 files.
+        #expect(big.top.files == 251)
+        #expect(FilingPrompt.lines(forFolder: big.top, summary: true).contains { $0.hasSuffix("a folder holding 251 files") })
+        let small = try #require(survey.looseFolders.first { $0.top.path == "Downloads/Small" })
+        #expect(!small.summarized && small.items.count == 151)
+    }
+
+    /// What the user left out of filing is not read or shown; one dropped on the Filing page is asked about.
+    @Test func excludedItemsAreLeftOut() throws {
+        let home = try Home()
+        let excluded: Set<String> = ["Downloads/Subfolder", "Downloads/Invoice 103 Birch Dental.pdf"]
+        let survey = HomeSurvey.make(home: home.home, reading: .bytes, excluded: excluded)
+        #expect(!survey.loose.contains { $0.path == "Downloads/Invoice 103 Birch Dental.pdf" })
+        #expect(!survey.looseFolders.contains { $0.top.path == "Downloads/Subfolder" })
+        #expect(survey.loose.contains { $0.path == "Downloads/Water bill 2026-10.pdf" })
+        let dropped = home.home.appendingPathComponent("Downloads/Invoice 103 Birch Dental.pdf")
+        #expect(HomeSurvey.make(home: home.home, extra: [dropped], only: ["Downloads/Invoice 103 Birch Dental.pdf"], reading: .bytes,
+                                excluded: excluded).loose.map(\.path) == ["Downloads/Invoice 103 Birch Dental.pdf"])
+    }
+
     /// Files dropped from a kept folder are not shown as files that folder already keeps: the folder is shown
     /// with what else it holds (its other files, its subfolders), so that where the dropped ones belong is
     /// asked afresh. (Shown both ways, each was answered "already where it belongs".)

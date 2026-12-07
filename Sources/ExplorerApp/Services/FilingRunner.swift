@@ -75,7 +75,7 @@ public final class FilingRunner {
                 guard await confirm(requests, estimate, model.name) else { return nil }
                 await self?.say(Self.reading)
             }
-            let survey = HomeSurvey.make(home: asking.home, extra: files, only: only, reading: asking.reading)
+            let survey = HomeSurvey.make(home: asking.home, extra: files, only: only, reading: asking.reading, excluded: FilingExclusions.current())
             if Task.isCancelled { return nil }
             // What was never suggested before is asked about first. Read before the run: its own suggestions do not
             // count.

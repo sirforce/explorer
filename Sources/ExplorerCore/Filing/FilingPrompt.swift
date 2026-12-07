@@ -142,7 +142,7 @@ public enum FilingPrompt {
     /// which. `below`: only some of what is in it follows in this request. `summary`: a folder too large to list,
     /// shown by the names at its top.
     public static func lines(forFolder entry: HomeSurvey.File, below: (shown: Int, of: Int)? = nil, summary: Bool = false) -> [String] {
-        let count = summary ? "\(entry.files) or more files" : "\(entry.files) file\(entry.files == 1 ? "" : "s")"
+        let count = summary && entry.files >= HomeSurvey.mostInside ? "\(entry.files) or more files" : "\(entry.files) file\(entry.files == 1 ? "" : "s")"
         var lines = [entry.path + "/", "    changed " + day(entry.modified) + "; a folder holding " + count]
         if let copy = entry.identicalTo { lines.append("    identical to the filed folder " + copy) }
         if let below {
