@@ -96,6 +96,25 @@ import Testing
         #expect(counts["Downloads/Water.pdf"] == 1)
     }
 
+    /// A folder of nothing but songs (as a script that gathers each day's downloads of music makes) is no new
+    /// item, however often a song lands in it and changes its date; a folder with anything else in it is one,
+    /// and so is a folder with nothing in it.
+    @Test func aFolderOfOnlySongsIsNoNewItem() throws {
+        let home = try Home()
+        for path in ["Downloads/M 2026-12-06", "Downloads/M 2026-12-07/Disc 1", "Downloads/Mixed", "Downloads/Empty"] {
+            try FileManager.default.createDirectory(at: home.url.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+        try home.make("Downloads/M 2026-12-06/01 Song.mp3", "a song", age: 600)
+        try home.make("Downloads/M 2026-12-06/02 Song.m4a", "a song", age: 600)
+        try home.make("Downloads/M 2026-12-07/Disc 1/01 Song.flac", "a song", age: 600)
+        try home.make("Downloads/Mixed/Song.mp3", "a song", age: 600)
+        try home.make("Downloads/Mixed/Tickets.pdf", "tickets", age: 600)
+        try home.make("Downloads/Song.mp3", "a song", age: 600)
+        let paths = Set(FilingAutopilot.looseItems(home: home.url).map(\.path))
+        #expect(!paths.contains("Downloads/M 2026-12-06") && !paths.contains("Downloads/M 2026-12-07") && !paths.contains("Downloads/Song.mp3"))
+        #expect(paths.contains("Downloads/Mixed") && paths.contains("Downloads/Empty") && paths.contains("Downloads/Water.pdf"))
+    }
+
     @Test func newItemsAreGatheredThenAskedAboutOnce() async throws {
         let home = try Home()
         let (autopilot, model, records) = setUp(home)

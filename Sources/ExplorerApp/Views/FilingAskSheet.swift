@@ -230,12 +230,15 @@ final class FilingAskSheet: NSViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// How many files are at the top of Downloads and the Desktop.
+    /// How many files are at the top of Downloads and the Desktop, of those the filing assistant is shown
+    /// (`HomeSurvey.isLeftOut`).
     static func looseCount(in home: URL) -> Int {
         HomeSurvey.looseFolders.reduce(0) { sum, folder in
             let found = (try? FileManager.default.contentsOfDirectory(at: home.appendingPathComponent(folder), includingPropertiesForKeys: [.isRegularFileKey],
                                                                       options: [.skipsHiddenFiles])) ?? []
-            return sum + found.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }.count
+            return sum + found.filter {
+                (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true && !HomeSurvey.isLeftOut($0.lastPathComponent)
+            }.count
         }
     }
 

@@ -268,7 +268,7 @@ import Foundation
     /// loose folder is listed: this is cheap enough for once a minute.
     nonisolated static func looseItems(home: URL) -> [LooseItem] {
         var found: [LooseItem] = []
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .contentModificationDateKey]
         for folder in HomeSurvey.looseFolders {
             let urls = (try? FileManager.default.contentsOfDirectory(at: home.appendingPathComponent(folder, isDirectory: true),
                                                                      includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
@@ -276,6 +276,7 @@ import Foundation
                 let name = url.lastPathComponent
                 guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true,
                       values.isRegularFile == true || values.isDirectory == true, name != "Icon\r",
+                      values.isDirectory == true && values.isPackage != true ? !HomeSurvey.holdsOnlyLeftOut(url) : !HomeSurvey.isLeftOut(name),
                       let changed = values.contentModificationDate else { continue }
                 found.append(LooseItem(path: folder + "/" + name, changed: changed,
                                        unfinished: unfinished.contains(url.pathExtension.lowercased()) || name.hasPrefix("~$")))
@@ -304,6 +305,9 @@ import Foundation
                     }
                     // A repository inside the folder: one item, and nothing of what is in it.
                     if HomeSurvey.isRepository(next) { walker?.skipDescendants() }
+                } else if HomeSurvey.isLeftOut(next.lastPathComponent) {
+                    // Not shown to the model (`HomeSurvey.isLeftOut`), so not paid for.
+                    continue
                 }
                 inside += 1
             }

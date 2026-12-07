@@ -280,6 +280,48 @@ import Testing
         #expect(survey.folders["Home"] == nil && survey.folders["Home/Bills"] == nil && !survey.order.contains { $0 == "Home" || $0.hasPrefix("Home/") })
     }
 
+    /// Sound, film, archives, installers and disk images lying loose are never shown to the model, nor named
+    /// inside a loose folder; one dropped on the Filing page is asked about all the same.
+    @Test func soundFilmArchivesAndInstallersAreLeftOut() throws {
+        let home = try Home()
+        for path in ["Downloads/Song.mp3", "Downloads/Track 02.FLAC", "Downloads/Clip.mov", "Downloads/Backup.zip", "Downloads/App.dmg",
+                     "Downloads/Setup.pkg", "Downloads/Album/01 Intro.m4a", "Downloads/Album/liner notes.txt", "Desktop/talk.mp4"] {
+            let url = home.home.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
+        }
+        let survey = home.survey()
+        let loose = Set(survey.loose.map(\.path))
+        #expect(loose.isDisjoint(with: ["Downloads/Song.mp3", "Downloads/Track 02.FLAC", "Downloads/Clip.mov", "Downloads/Backup.zip",
+                                        "Downloads/App.dmg", "Downloads/Setup.pkg", "Desktop/talk.mp4"]))
+        #expect(loose.contains("Downloads/Invoice 103 Birch Dental.pdf") && loose.contains("Desktop/notes.txt"))
+        // A loose folder is still one item, with only what may be shown in it: the song is neither listed nor named.
+        let album = try #require(survey.looseFolders.first { $0.top.path == "Downloads/Album" })
+        #expect(album.items.map(\.path) == ["Downloads/Album/liner notes.txt"] && album.top.files == 1)
+        #expect(!album.top.text.contains("Intro"))
+        // A folder holding nothing but songs, at any depth, is not shown at all, not even by its name; one with
+        // nothing in it is shown as before.
+        for path in ["Downloads/M 2026-12-06/01 Song.mp3", "Downloads/M 2026-12-06/02 Song.m4a", "Downloads/M 2026-12-07/Disc 1/01 Song.flac"] {
+            let url = home.home.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
+        }
+        try FileManager.default.createDirectory(at: home.home.appendingPathComponent("Downloads/Empty"), withIntermediateDirectories: true)
+        let again = Set(home.survey().looseFolders.map(\.top.path))
+        #expect(!again.contains("Downloads/M 2026-12-06") && !again.contains("Downloads/M 2026-12-07"))
+        #expect(again.contains("Downloads/Album") && again.contains("Downloads/Empty") && again.contains("Downloads/Subfolder"))
+        // A git repository of songs is one item, as any repository is.
+        try FileManager.default.createDirectory(at: home.home.appendingPathComponent("Downloads/tunes/.git"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: home.home.appendingPathComponent("Downloads/tunes/a.mp3"))
+        #expect(!HomeSurvey.holdsOnlyLeftOut(home.home.appendingPathComponent("Downloads/tunes")))
+        // Dropped on the Filing page: asked about.
+        let dropped = home.home.appendingPathComponent("Downloads/Song.mp3")
+        #expect(HomeSurvey.make(home: home.home, extra: [dropped], only: ["Downloads/Song.mp3"], reading: .bytes).loose.map(\.path) == ["Downloads/Song.mp3"])
+        // Told by name alone; a name with no ending, or a document's, is shown.
+        #expect(HomeSurvey.isLeftOut("x.WAV") && HomeSurvey.isLeftOut("x.tar.gz") && HomeSurvey.isLeftOut("x.iso"))
+        #expect(!HomeSurvey.isLeftOut("README") && !HomeSurvey.isLeftOut("x.pdf") && !HomeSurvey.isLeftOut("x.jpg") && !HomeSurvey.isLeftOut("x.docx"))
+    }
+
     /// Files dropped from a kept folder are not shown as files that folder already keeps: the folder is shown
     /// with what else it holds (its other files, its subfolders), so that where the dropped ones belong is
     /// asked afresh. (Shown both ways, each was answered "already where it belongs".)

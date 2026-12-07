@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A home folder as the filing assistant is shown it: the folders that are kept, each with its files, and the
 /// loose files (the top of Downloads and the Desktop) to find places for. Only names, dates, sizes and the
@@ -187,6 +188,9 @@ public struct HomeSurvey: Sendable {
                     guard !tooMany, let values = try? child.resourceValues(forKeys: Set(keys)), !skipped(name, values) else { continue }
                     if values.isDirectory == true && values.isPackage != true && !isRepository(child) {
                         if !programFolders.contains(name) { subfolders.append((child, dirPath + "/" + name, values)) }
+                    } else if isLeftOut(name) {
+                        // Neither listed nor named: nothing of it goes to the model.
+                        continue
                     } else {
                         items.append(item(child, path: dirPath + "/" + name, values: values, top: path))
                         count += 1
@@ -265,8 +269,10 @@ public struct HomeSurvey: Sendable {
                 // A git repository lying loose (or inside a loose folder) is one item, as a package is: it is never
                 // looked into, so nothing in it is suggested out of it (which took tracked files from it).
                 if values.isDirectory == true, values.isPackage != true, !isRepository(url) {
+                    // A folder of nothing but songs, films, archives or installers is not shown, not even by name.
+                    if holdsOnlyLeftOut(url) { continue }
                     folderList.append(folder(url, path: top + "/" + name, values: values))
-                } else {
+                } else if !isLeftOut(name) {
                     loose.append(item(url, path: top + "/" + name, values: values, top: nil))
                 }
             }
@@ -358,6 +364,61 @@ public struct HomeSurvey: Sendable {
     public static func path(of url: URL, home: URL) -> String {
         let full = url.standardized.path, homePath = home.standardized.path + "/"
         return full.hasPrefix(homePath) ? String(full.dropFirst(homePath.count)) : full
+    }
+
+    /// Endings of files the filing assistant is never shown, beside what their kind says (`isLeftOut`): kinds this
+    /// Mac may not know, and installers that call themselves no archive.
+    static let leftOutEndings: Set<String> = [
+        // Sound
+        "mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "flac", "alac", "ogg", "oga", "opus", "wma", "mid", "midi",
+        // Film
+        "mp4", "m4v", "mov", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp",
+        // Archives
+        "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst",
+        // Installers and disk images
+        "dmg", "pkg", "mpkg", "iso", "img",
+    ]
+
+    /// True for a file the filing assistant is never shown when it lies loose in Downloads or on the Desktop, or
+    /// inside a folder there: sound, film, archives, installers and disk images. They are many, they are
+    /// seldom kept, and their first words say nothing of where they belong: nothing of them is read, sent or
+    /// paid for. Told by the name alone, so the counting before a run and the run itself agree. A file the user
+    /// drops on the Filing page is asked about all the same.
+    public static func isLeftOut(_ name: String) -> Bool {
+        let ending = (name as NSString).pathExtension.lowercased()
+        guard !ending.isEmpty else { return false }
+        if leftOutEndings.contains(ending) { return true }
+        guard let kind = UTType(filenameExtension: ending) else { return false }
+        return [UTType.audio, .audiovisualContent, .archive, .diskImage].contains { kind.conforms(to: $0) }
+    }
+
+    /// True for a folder whose files are all left out (`isLeftOut`), at every depth, and that holds at least one:
+    /// a folder of songs, say, that a script of the user's gathers them in. Such a folder lying loose is not shown
+    /// to the model at all, not even by its name. A folder with nothing in it, or with anything else in it (a
+    /// document, a package, a git repository), is shown as before, with only what may be shown listed. Looked
+    /// through until the first file that is not left out, and through at most `mostInside` items: a folder larger
+    /// than that is shown.
+    public static func holdsOnlyLeftOut(_ folder: URL) -> Bool {
+        guard !isRepository(folder) else { return false }
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isHiddenKey]
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return false }
+        var leftOut = 0, seen = 0
+        while let next = walker.nextObject() as? URL {
+            seen += 1
+            guard seen <= mostInside else { return false }
+            let name = next.lastPathComponent
+            guard let values = try? next.resourceValues(forKeys: Set(keys)), !skipped(name, values) else { continue }
+            if values.isDirectory == true && values.isPackage != true {
+                // A repository is one item the model is shown; a program's folder is never looked into.
+                if isRepository(next) { return false }
+                if programFolders.contains(name) { walker.skipDescendants() }
+                continue
+            }
+            guard isLeftOut(name) else { return false }
+            leftOut += 1
+        }
+        return leftOut > 0
     }
 
     /// Hidden files, aliases and the Finder's own files are not the user's.
