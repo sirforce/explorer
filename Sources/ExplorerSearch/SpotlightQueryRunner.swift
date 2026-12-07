@@ -92,7 +92,7 @@ public final class SpotlightQueryRunner: Sendable {
     public typealias Handler = @Sendable (SpotlightEvent) -> Void
 
     /// The label of every runner's queue (each runner has a queue of its own with this label).
-    public static let queueLabel = "com.jacknaimer.explorer.spotlight-query"
+    public static let queueLabel = "com.ferree.explorer.spotlight-query"
 
     /// The search this runner was created for.
     public let request: SpotlightRequest

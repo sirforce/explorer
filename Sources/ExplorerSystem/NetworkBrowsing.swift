@@ -97,7 +97,7 @@ public struct BonjourNetworkBrowser: NetworkBrowsing {
 
     public func updates() -> AsyncStream<NetworkUpdate> {
         AsyncStream { continuation in
-            let queue = DispatchQueue(label: "com.jacknaimer.explorer.network")
+            let queue = DispatchQueue(label: "com.ferree.explorer.network")
             let found = Found()
             let own = Self.ownName()
             let servers = NWBrowser(for: .bonjour(type: "_smb._tcp", domain: nil), using: NWParameters())

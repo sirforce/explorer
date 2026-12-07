@@ -73,7 +73,7 @@ public struct NetFSServerMounter: ServerMounting {
 
     public func mount(_ url: URL) async -> Result<[URL], ServerMountError> {
         if url.scheme?.lowercased() == "afp", !connectsToAFP { return .failure(.notSupported) }
-        let queue = DispatchQueue(label: "com.jacknaimer.explorer.netfs")
+        let queue = DispatchQueue(label: "com.ferree.explorer.netfs")
         return await withCheckedContinuation { continuation in
             // macOS's own sign-in window may be shown; the share is mounted under /Volumes as Finder mounts it.
             // (kNAUIOptionKey and kNAUIOptionAllowUI are CFSTR macros in NetFS.h, which Swift does not import.)

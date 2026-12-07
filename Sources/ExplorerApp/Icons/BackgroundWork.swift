@@ -8,7 +8,7 @@ import Synchronization
 /// one of the few threads all Swift tasks share. The work is a `@Sendable` closure, so it never carries the
 /// main actor with it.
 nonisolated enum BackgroundWork {
-    private static let queue = DispatchQueue(label: "com.jacknaimer.explorer.reads", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "com.ferree.explorer.reads", qos: .userInitiated, attributes: .concurrent)
 
     static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
         await withCheckedContinuation { continuation in

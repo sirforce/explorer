@@ -42,7 +42,7 @@ public final class VolumeMonitor: VolumeProviding {
     private let list: @Sendable () -> [Volume]
     private let unmounter: Unmounter
     /// Listing happens here, one at a time; a volume that hangs stalls this queue only.
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.volumes", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.volumes", qos: .userInitiated)
     private var observers: [any NSObjectProtocol] = []
     private var handlers: [(token: VolumeChangeToken, handler: @MainActor ([Volume]) -> Void)] = []
     private var refreshRequested = false

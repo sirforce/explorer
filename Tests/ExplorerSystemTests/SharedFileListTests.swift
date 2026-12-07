@@ -41,7 +41,7 @@ import Testing
     @Test func aPropertyTheListDoesNotHaveReadsAsNothing() throws {
         let list = try #require(EXPSharedListCreate(.favoriteVolumes))
         defer { EXPSharedListDestroy(list) }
-        #expect(EXPSharedListCopyProperty(list, "com.jacknaimer.explorer.tests.no-such-property" as CFString) == nil)
+        #expect(EXPSharedListCopyProperty(list, "com.ferree.explorer.tests.no-such-property" as CFString) == nil)
     }
 
     @Test func anObserverCanBeAddedReplacedAndRemoved() throws {

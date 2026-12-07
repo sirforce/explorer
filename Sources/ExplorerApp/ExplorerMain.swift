@@ -6,7 +6,7 @@ import ExplorerCore
 public nonisolated enum ExplorerInfo {
     /// Never change this: macOS ties privacy grants (Full Disk Access, control of Finder) to it and to the
     /// signing identity.
-    public static let bundleIdentifier = "com.jacknaimer.explorer"
+    public static let bundleIdentifier = "com.ferree.explorer"
 }
 
 /// The app's entry point, called from the executable's `main.swift`.

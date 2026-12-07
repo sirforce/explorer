@@ -251,10 +251,10 @@ enum KeyboardLayout {
 /// tool built from this code can ever look into another app or send it a key.
 public final class SystemOpenDialogs: OpenDialogHandingOff {
     /// True in the app itself (the installed bundle), false in a test process or a command-line tool.
-    static var isTheApp: Bool { Bundle.main.bundleIdentifier == "com.jacknaimer.explorer" }
+    static var isTheApp: Bool { Bundle.main.bundleIdentifier == "com.ferree.explorer" }
 
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.open-dialogs")
-    private let log = Logger(subsystem: "com.jacknaimer.explorer", category: "open-dialogs")
+    private let queue = DispatchQueue(label: "com.ferree.explorer.open-dialogs")
+    private let log = Logger(subsystem: "com.ferree.explorer", category: "open-dialogs")
     /// The app that was in front before Explorer last came to the front: where a dialog is looked for first.
     private let lastOtherApp = OSAllocatedUnfairLock<pid_t?>(initialState: nil)
     /// Set once, in `init`, and only handed back to the notification centre in `deinit`.

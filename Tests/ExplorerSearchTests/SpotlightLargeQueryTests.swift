@@ -105,7 +105,7 @@ extension SpotlightTests {
 
         @Test func stopWhileGatheringFromAnotherQueue() async throws {
             let total = try await Mdfind.count(literal: Self.everything, in: SystemFolders.library)
-            let stopper = DispatchQueue(label: "com.jacknaimer.explorer.tests.stopper")
+            let stopper = DispatchQueue(label: "com.ferree.explorer.tests.stopper")
             // Up to three goes: on a machine busy with other work the query could, just possibly, be done
             // before this test gets to stop it, and then there was nothing to see.
             for attempt in 1...3 {
@@ -146,7 +146,7 @@ extension SpotlightTests {
             for attempt in 1...3 {
                 let query = Unchecked(try #require(MDQueryCreate(kCFAllocatorDefault, Self.everything as CFString, nil, nil)))
                 MDQuerySetSearchScope(query.value, [SystemFolders.library] as CFArray, 0)
-                let queue = DispatchQueue(label: "com.jacknaimer.explorer.tests.raw-query")
+                let queue = DispatchQueue(label: "com.ferree.explorer.tests.raw-query")
                 MDQuerySetDispatchQueue(query.value, queue)
                 let seen = Locked<[String]>([])
                 var observers: [any NSObjectProtocol] = []

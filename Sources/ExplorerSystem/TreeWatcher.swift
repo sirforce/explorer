@@ -12,7 +12,7 @@ import Foundation
 public final class TreeWatcher: @unchecked Sendable {
     public let folders: [URL]
     private let latency: TimeInterval
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.tree-watcher", qos: .utility)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.tree-watcher", qos: .utility)
     private let lock = NSLock()
     /// Guarded by `lock`.
     private var stream: FSEventStreamRef?

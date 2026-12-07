@@ -40,7 +40,7 @@ public final class SidebarStore {
     private let home: URL
     private let standardLabels: @MainActor () -> [String]
     /// Lists and the tag file are read here, one read at a time.
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.sidebar", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.sidebar", qos: .userInitiated)
 
     private var isStarted = false
     private var volumeToken: VolumeChangeToken?

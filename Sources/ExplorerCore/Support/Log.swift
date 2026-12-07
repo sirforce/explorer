@@ -6,7 +6,7 @@ import os
 /// in the stored log unless marked `privacy.public`, which is what keeps the user's file and folder names out
 /// of logs: mark only counts, durations, error codes and fixed words as public, never a name or a path.
 public enum Log {
-    public static let subsystem = "com.jacknaimer.explorer"
+    public static let subsystem = "com.ferree.explorer"
 
     /// Launch, quit, windows, sessions.
     public static let app = Logger(subsystem: subsystem, category: "app")

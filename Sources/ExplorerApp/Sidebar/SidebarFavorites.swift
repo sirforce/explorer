@@ -13,7 +13,7 @@ import ExplorerSystem
     /// Where the user's yes is remembered.
     static let consentKey = "MayChangeFindersSidebar"
     /// What a favourite's row carries while it is dragged within the sidebar: its entry's identifier.
-    static let dragType = NSPasteboard.PasteboardType("com.jacknaimer.explorer.sidebar-favorite")
+    static let dragType = NSPasteboard.PasteboardType("com.ferree.explorer.sidebar-favorite")
 
     private let services: AppServices
 

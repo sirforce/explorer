@@ -65,7 +65,7 @@ public final class AddressBarController: NSObject, NSTextFieldDelegate {
     private(set) var suggestions: [PathSuggestion] = []
     private let completer = PathCompleter()
     /// One lookup at a time, off the main thread: a slow volume delays suggestions, never typing.
-    private let lookups = DispatchQueue(label: "com.jacknaimer.explorer.address-bar", qos: .userInitiated)
+    private let lookups = DispatchQueue(label: "com.ferree.explorer.address-bar", qos: .userInitiated)
     /// Where the folder's icon comes from (read off the main thread, see `PathIcons`).
     private let icons: PathIcons
     /// The reading of the shown folder's own icon; tests wait for it.

@@ -3012,11 +3012,11 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
     /// Reading runs here, at the priority of work that nobody waits at the screen for: it took the
     /// processor's fast cores at the priority of something the user had just asked for, for as long as
     /// there was anything to read.
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.semantic", qos: .utility)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.semantic", qos: .utility)
     /// Searches run here, beside a build rather than behind it, at the priority of something asked for.
-    private let asking = DispatchQueue(label: "com.jacknaimer.explorer.semantic.search", qos: .userInitiated)
+    private let asking = DispatchQueue(label: "com.ferree.explorer.semantic.search", qos: .userInitiated)
     /// Where the next update by itself waits for the folders to be quiet.
-    private let timing = DispatchQueue(label: "com.jacknaimer.explorer.semantic.timing", qos: .utility)
+    private let timing = DispatchQueue(label: "com.ferree.explorer.semantic.timing", qos: .utility)
     /// Guards what is below, which is read from any thread.
     private let lock = NSLock()
     /// How many builds that were asked for are on their way (the page asks for one each time it is shown,

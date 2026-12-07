@@ -24,7 +24,7 @@ public final class IconLoader: FileIconLoading {
 
     /// A loader that reads at most `width` icons at a time.
     public init(width: Int = 4) {
-        pool = WorkPool(label: "com.jacknaimer.explorer.icons", width: width)
+        pool = WorkPool(label: "com.ferree.explorer.icons", width: width)
     }
 
     /// The file's icon as a bitmap of `pixelSize` by `pixelSize` pixels, read on one of the loader's

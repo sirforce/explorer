@@ -23,7 +23,7 @@ public final class SessionStore {
     /// What was last handed to the writer, so that a change that changes nothing is not written again.
     private var lastWritten: Data?
     /// One writer at a time, in order, off the main thread.
-    private let writer = DispatchQueue(label: "com.jacknaimer.explorer.session", qos: .utility)
+    private let writer = DispatchQueue(label: "com.ferree.explorer.session", qos: .utility)
 
     public init(file: URL, scheduler: Scheduler? = nil) {
         self.file = file

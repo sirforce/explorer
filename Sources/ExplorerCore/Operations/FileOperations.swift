@@ -23,7 +23,7 @@ import os
     /// undo or a redo of one (which say so). The app writes them down (`ChangeLog`).
     public var onChanged: (([FileChange]) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.operations", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.operations", qos: .userInitiated)
     /// How many changes, undos and redos are under way, with what belongs to a change and has to be finished with
     /// it (`hold`).
     public private(set) var activeCount = 0

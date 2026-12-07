@@ -27,7 +27,7 @@ public protocol DiskGroupProviding: Sendable {
 public struct DiskGrouping: DiskGroupProviding {
     /// DiskArbitration and the I/O Registry are asked here. Concurrent, so a volume that does not answer
     /// holds up only the question about itself.
-    private static let queue = DispatchQueue(label: "com.jacknaimer.explorer.disk-grouping", qos: .userInitiated,
+    private static let queue = DispatchQueue(label: "com.ferree.explorer.disk-grouping", qos: .userInitiated,
                                              attributes: .concurrent)
 
     /// A grouping that asks the system.

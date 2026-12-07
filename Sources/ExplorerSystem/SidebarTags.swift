@@ -138,7 +138,7 @@ final class FolderChangeWatcher: @unchecked Sendable {
     private let folder: URL
     private let fileName: String
     private let onChange: @Sendable () -> Void
-    private let queue = DispatchQueue(label: "com.jacknaimer.explorer.file-watcher", qos: .utility)
+    private let queue = DispatchQueue(label: "com.ferree.explorer.file-watcher", qos: .utility)
     private let lock = NSLock()
     private var isCancelled = false
     private var folderSource: (any DispatchSourceFileSystemObject)?
