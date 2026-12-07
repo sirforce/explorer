@@ -2894,6 +2894,17 @@ public protocol SemanticSearching: AnyObject, Sendable {
     /// Reads pictures and films by what they show from now on (the picture model is fetched when it is not
     /// here), or no longer (the model is taken off the disk again).
     func setPictures(_ wanted: Bool)
+    /// Whether sound files (songs, recordings) are transcribed by themselves, among the films and recordings
+    /// opened or changed most recently. Off, they are found by their names and places only, until one is asked
+    /// for with `transcribe`. Films are transcribed either way.
+    var transcribesSound: Bool { get }
+    func setTranscribesSound(_ wanted: Bool)
+    /// Whether this search can transcribe at all (it has a transcriber).
+    var canTranscribe: Bool { get }
+    /// Transcribes these films and sound files soon, before any other and whatever `transcribesSound` and the
+    /// most transcribed by themselves say: those in the folders read, with no transcript of them as they are
+    /// now. Returns how many were taken.
+    @discardableResult func transcribe(_ files: [URL]) -> Int
     /// A search is about to be asked for (someone is typing one): what answers it is made ready meanwhile,
     /// and kept ready. Returns at once.
     func prepareToSearch()
@@ -2911,7 +2922,16 @@ public extension SemanticSearching {
     func setFolders(_ folders: [URL]) {}
     var readsPictures: Bool { false }
     func setPictures(_ wanted: Bool) {}
+    var transcribesSound: Bool { true }
+    func setTranscribesSound(_ wanted: Bool) {}
+    var canTranscribe: Bool { false }
+    @discardableResult func transcribe(_ files: [URL]) -> Int { 0 }
     func prepareToSearch() {}
+
+    /// Whether a transcript of the file can be asked for here: a film or a sound file in the folders read.
+    func canTranscribe(_ url: URL) -> Bool {
+        canTranscribe && DocumentText.kind(of: url) == .media && LiveSemanticSearch.isInside(url, folders)
+    }
 }
 
 /// The app's own: Apple's model, an index kept in `store`, everything on a queue of its own. Once
@@ -3022,6 +3042,10 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
     private var nextUpdate: DispatchWorkItem?
     private var updating = false
     private var updateAgain = false
+    /// Whether sound files are transcribed by themselves (`transcribesSound`).
+    private var soundChosen = true
+    /// The files asked to be transcribed by hand (`transcribe`), in the order asked; taken off once done.
+    private var transcribeAsked: [URL] = []
     private var waiting = (videos: 0, recordings: 0)
     /// How long the folders must be quiet before an update by itself (the system gathers events for two
     /// seconds before that).
@@ -3038,11 +3062,13 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
     /// in `models`.
     public convenience init(folders: [URL], store: URL, models: URL? = nil, download: (any SemanticModelFetching)? = nil,
                             transcriber: (any MediaTranscribing)? = AppleMediaTranscriber(),
-                            pictures: Bool? = nil, pictureDownload: (any SemanticModelFetching)? = nil) {
+                            pictures: Bool? = nil, pictureDownload: (any SemanticModelFetching)? = nil,
+                            transcribesSound: Bool = true) {
         self.init(folders: folders, store: store, models: models, download: download,
                   modelIn: { CoreMLTextEmbedding.first(in: $0) }, fallback: { AppleTextEmbedding() }, transcriber: transcriber,
                   picturesIn: { CoreMLPictureEmbedding.first(in: $0) }, pictures: pictures, pictureDownload: pictureDownload,
                   connectionChanges: { LiveSemanticSearch.watchConnection($0) })
+        soundChosen = transcribesSound
     }
 
     /// Calls `changed` each time the system says the Mac's connection changed, until what it returns is
@@ -3678,6 +3704,48 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
 
     /// Reads these folders from now on. While it keeps itself up to date it watches them instead of the
     /// others; either way the index is brought up to date with them a moment later.
+    // MARK: Transcripts by choice
+
+    public var transcribesSound: Bool { lock.withLock { soundChosen } }
+
+    public func setTranscribesSound(_ wanted: Bool) {
+        let changed = lock.withLock { () -> Bool in
+            defer { soundChosen = wanted }
+            return soundChosen != wanted
+        }
+        // Switched on: the recordings waiting are transcribed at the next update. (Switched off, a transcript
+        // already made is kept: what it found it still finds.)
+        if changed && wanted { scheduleUpdate(after: 1) }
+    }
+
+    public var canTranscribe: Bool { transcriber != nil && transcripts != nil }
+
+    @discardableResult
+    public func transcribe(_ files: [URL]) -> Int {
+        guard canTranscribe, let transcripts else { return 0 }
+        let folders = self.folders
+        let wanted = files.filter { url in
+            DocumentText.kind(of: url) == .media && Self.isInside(url, folders) && !DocumentText.isElsewhere(url)
+                && FileManager.default.fileExists(atPath: url.path) && transcripts.text(for: url) == nil
+        }
+        guard !wanted.isEmpty else { return 0 }
+        lock.withLock {
+            let known = Set(transcribeAsked.map(\.path))
+            transcribeAsked += wanted.filter { !known.contains($0.path) }
+        }
+        scheduleUpdate(after: 0.5)
+        return wanted.count
+    }
+
+    /// True for a sound file (a song, a recording): what `transcribesSound` is about.
+    public static func isSound(_ url: URL) -> Bool { DocumentText.soundEndings.contains(url.pathExtension.lowercased()) }
+
+    /// True for a file in one of these folders, at any depth.
+    public static func isInside(_ url: URL, _ folders: [URL]) -> Bool {
+        let path = url.standardizedFileURL.path
+        return folders.contains { path.hasPrefix($0.standardizedFileURL.path + "/") }
+    }
+
     public func setFolders(_ folders: [URL]) {
         let watched = lock.withLock { () -> Bool? in
             guard chosenFolders != folders else { return nil }
@@ -3789,8 +3857,12 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
         guard let transcriber, let transcripts else { return 0 }
         let folders = self.folders
         let limit = mostTranscribed
-        let index = lock.withLock { self.index }
-        let waitingFiles = await Task.detached(priority: .utility) { () -> [URL] in
+        let (index, sound, asked) = lock.withLock { (self.index, soundChosen, transcribeAsked) }
+        // What was asked for by hand comes first, whatever the switch and the limit say; what is no longer
+        // there, no longer in the folders, or transcribed meanwhile is let go.
+        let askedFiles = asked.filter { FileManager.default.fileExists(atPath: $0.path) && Self.isInside($0, folders) && transcripts.text(for: $0) == nil }
+        lock.withLock { transcribeAsked.removeAll { url in !askedFiles.contains(url) } }
+        let byThemselves = await Task.detached(priority: .utility) { () -> [URL] in
             transcripts.forgetMissing()
             // (As the index orders them: by Spotlight's last answer when it gives none in time.)
             let opened = index?.openedDates(under: folders) ?? DocumentText.lastOpenedDates(under: folders)
@@ -3800,6 +3872,8 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
             var media: [(url: URL, stamp: SemanticIndex.Stamp)] = []
             DocumentText.walk(folders) { document in
                 guard document.kind == .media, !document.isElsewhere else { return true }
+                // Sound files switched off: found by their names only, and not counted among the most recent.
+                guard sound || !Self.isSound(document.url) else { return true }
                 media.append((document.url, document.stamp))
                 if media.count >= 2 * max(limit, 1_000) { media = Array(DocumentText.newestFirst(media, opened: opened).prefix(max(limit, 1_000))) }
                 return true
@@ -3807,6 +3881,8 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
             let recent = DocumentText.newestFirst(media, opened: opened)
             return recent.prefix(limit).map(\.url).filter { transcripts.text(for: $0) == nil }
         }.value
+        let askedPaths = Set(askedFiles.map(\.path))
+        let waitingFiles = askedFiles + byThemselves.filter { !askedPaths.contains($0.path) }
         guard !waitingFiles.isEmpty else { return 0 }
         func count(_ files: [URL]) -> (videos: Int, recordings: Int) {
             let videos = files.filter { DocumentText.movieEndings.contains($0.pathExtension.lowercased()) }.count
@@ -3823,6 +3899,7 @@ public final class LiveSemanticSearch: SemanticSearching, @unchecked Sendable {
             let url = left.removeFirst()
             let said = await transcriber.transcript(of: url)
             transcripts.save(said ?? "", for: url, failed: said == nil)
+            lock.withLock { transcribeAsked.removeAll { $0.path == url.path } }
             made += 1
         }
         lock.withLock { waiting = (0, 0) }

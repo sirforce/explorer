@@ -207,7 +207,9 @@ public struct AppServices {
             // Pictures and videos by what they show, with a second model kept beside the first: fetched when
             // that was chosen in Settings, or by itself when the disk has room to spare.
             pictures: SemanticSearchPictures.chosen(in: UserDefaults.standard),
-            pictureDownload: SemanticModelDownload.pictures)
+            pictureDownload: SemanticModelDownload.pictures,
+            // Songs and recordings: transcribed by themselves unless that was switched off in Settings.
+            transcribesSound: SemanticSearchSound.chosen(in: UserDefaults.standard))
         return services
     }
 

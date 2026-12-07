@@ -12,6 +12,8 @@ enum ExplorerSetting: Hashable, CaseIterable {
     case sidebarFavorites
     /// Semantic Search reads pictures and videos by what they show (`SemanticSearchPictures`).
     case pictures
+    /// Semantic Search transcribes sound files by itself (`SemanticSearchSound`).
+    case transcribesSound
     case updates
 
     var title: String {
@@ -22,6 +24,7 @@ enum ExplorerSetting: Hashable, CaseIterable {
         case .fileViewer: "Use Explorer as the default file viewer"
         case .sidebarFavorites: "Allow changes to Finder’s Favorites"
         case .pictures: "Find pictures and videos by what’s in them"
+        case .transcribesSound: "Transcribe audio files automatically"
         case .updates: "Automatically check for updates"
         }
     }
@@ -31,6 +34,7 @@ enum ExplorerSetting: Hashable, CaseIterable {
         switch self {
         case .fileViewer: "Folders you open, and “Show in Finder” in other apps, go to Explorer. Folders follow from the next login."
         case .pictures: "Uses a second model, downloaded once (about 870 MB)."
+        case .transcribesSound: "Off, songs and other audio files are found by their names. To transcribe some anyway, Control-click them and choose Transcribe for Semantic Search."
         default: nil
         }
     }
@@ -46,7 +50,7 @@ struct SettingsSection: Identifiable, Equatable {
     static let all: [SettingsSection] = [
         SettingsSection(title: nil, settings: [.reopensWindows, .hiddenFiles, .returnOpens, .updates]),
         SettingsSection(title: "Finder", settings: [.fileViewer, .sidebarFavorites]),
-        SettingsSection(title: "Semantic Search", settings: [.pictures]),
+        SettingsSection(title: "Semantic Search", settings: [.pictures, .transcribesSound]),
     ]
 }
 
@@ -158,6 +162,8 @@ final class SettingsWindowController: NSObject {
         // Not shown where there is no search by meaning.
         if services.semanticSearch == nil { hidden.insert(.pictures) }
         if services.semanticSearch?.readsPictures == true { on.insert(.pictures) }
+        if services.semanticSearch?.canTranscribe != true { hidden.insert(.transcribesSound) }
+        if services.semanticSearch?.transcribesSound == true { on.insert(.transcribesSound) }
         if model.on != on { model.on = on }
         if model.hidden != hidden { model.hidden = hidden }
         if model.disabled != disabled { model.disabled = disabled }
@@ -173,6 +179,7 @@ final class SettingsWindowController: NSObject {
         case .fileViewer:
             if on { services.fileViewer.makeExplorer() } else { services.fileViewer.restoreFinder() }
         case .pictures: SemanticSearchPictures.choose(on, services: services)
+        case .transcribesSound: SemanticSearchSound.choose(on, services: services)
         case .updates: services.updates?.checksAutomatically = on
         case .sidebarFavorites:
             if on {

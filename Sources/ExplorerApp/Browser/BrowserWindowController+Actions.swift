@@ -657,6 +657,19 @@ extension BrowserWindowController {
         quickLook.toggle()
     }
 
+    /// The context menu's Transcribe for Semantic Search: the selected films and sound files that Semantic Search
+    /// reads are transcribed soon, before anything else, whatever Settings says of sound files. One transcribed
+    /// already, as it is now, is not transcribed again.
+    @objc public func transcribeSelection(_ sender: Any?) {
+        guard let search = services.semanticSearch else { return }
+        let urls = content.selectedItems.map(\.url).filter { search.canTranscribe($0) }
+        guard !urls.isEmpty else {
+            services.feedback.errorSound()
+            return
+        }
+        search.transcribe(urls)
+    }
+
     /// The toolbar's AirDrop button (Finder's "Share the selected items using AirDrop"): the selection goes
     /// to the system's AirDrop window, which lists the people nearby.
     @objc public func airDropSelection(_ sender: Any?) {
@@ -925,6 +938,8 @@ extension BrowserWindowController {
         case #selector(toggleViewOptions(_:)):
             menuItem?.title = ViewOptionsController.shared?.isShown == true ? "Hide View Options" : "Show View Options"
             return true
+        case #selector(transcribeSelection(_:)):
+            return !editingText && selected.contains { services.semanticSearch?.canTranscribe($0.url) == true }
         case #selector(compressSelection(_:)):
             menuItem?.title = Self.compressTitle(selected)
             return !editingText && !selectionInTrash && Self.commonFolder(of: selected.map(\.url)) != nil

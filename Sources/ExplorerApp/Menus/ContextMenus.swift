@@ -117,6 +117,10 @@ enum ContextMenus {
         _ = add("Duplicate", #selector(BrowserWindowController.duplicateSelection(_:)))
         _ = add("Make Alias", #selector(BrowserWindowController.makeAlias(_:)))
         _ = add("Quick Look", #selector(BrowserWindowController.quickLookSelection(_:)))
+        // Films and sound files Semantic Search reads: transcribed now, by hand (`transcribeSelection`).
+        if let search = window.services.semanticSearch, items.contains(where: { search.canTranscribe($0.url) }) {
+            _ = add("Transcribe for Semantic Search", #selector(BrowserWindowController.transcribeSelection(_:)))
+        }
         menu.addItem(.separator())
         _ = add("Copy", #selector(BrowserWindowController.copy(_:)))
         let pathname = add("Copy as Pathname", #selector(BrowserWindowController.copyPathname(_:)), modifiers: [.option])

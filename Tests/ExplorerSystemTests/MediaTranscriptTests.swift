@@ -272,6 +272,55 @@ import Testing
         #expect(statuses.contains { !$0.isBuilding && $0.files == 5 })
     }
 
+    /// With sound files switched off, a film is transcribed by itself and a song is not: the song is found by its
+    /// name until it is asked for, and then is transcribed before anything else and found by what is said in it.
+    /// A file outside the folders read, or one that is no film or sound, is not taken; switched on again, the
+    /// sound files waiting are transcribed by themselves.
+    @Test func soundFilesSwitchedOffWaitUntilAskedFor() async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outside = try scratch()
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try Data("reel".utf8).write(to: folder.appendingPathComponent("picnic.mov"))
+        try Data("song".utf8).write(to: folder.appendingPathComponent("ballad.mp3"))
+        try Data("memo".utf8).write(to: folder.appendingPathComponent("memo.m4a"))
+        try "a note".write(to: folder.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
+        try Data("song".utf8).write(to: outside.appendingPathComponent("elsewhere.mp3"))
+        let transcriber = StandInTranscriber(["picnic.mov": "a kite flies over the meadow", "ballad.mp3": "a puzzle of the harbour",
+                                              "memo.m4a": "soup made with pumpkin", "elsewhere.mp3": "never asked"])
+        let store = TranscriptStore(file: nil)
+        let index = SemanticIndex(embedding: WordCounts(), folder: nil, transcripts: store)
+        let service = LiveSemanticSearch(folders: [folder], index: index, transcripts: store, transcriber: transcriber)
+        service.setTranscribesSound(false)
+        #expect(!service.transcribesSound && service.canTranscribe)
+        service.quietTime = 0.3
+        service.startWatching(firstLookAfter: 0.1)
+        defer { service.stopWatching() }
+
+        #expect(await eventually { await service.search("kite meadow", limit: 3).first?.url.lastPathComponent == "picnic.mov" })
+        #expect(await eventually { await service.status().transcriptsWaiting == 0 && index.status.files == 4 })
+        #expect(transcriber.askedFor == ["picnic.mov"])
+
+        // Asked for by hand: only the song in the folders read, and nothing that is no film or sound.
+        #expect(service.canTranscribe(folder.appendingPathComponent("ballad.mp3")))
+        #expect(!service.canTranscribe(outside.appendingPathComponent("elsewhere.mp3")))
+        #expect(!service.canTranscribe(folder.appendingPathComponent("note.txt")))
+        #expect(service.transcribe([folder.appendingPathComponent("ballad.mp3"), outside.appendingPathComponent("elsewhere.mp3"),
+                                    folder.appendingPathComponent("note.txt")]) == 1)
+        // (Waited for by its transcript: before it, the song ties with the other files on the stand-in's words.)
+        #expect(await eventually(20) { store.text(for: folder.appendingPathComponent("ballad.mp3")) == "a puzzle of the harbour" })
+        #expect(await eventually(20) { await service.search("puzzle harbour", limit: 3).first?.url.lastPathComponent == "ballad.mp3" })
+        #expect(!transcriber.askedFor.contains("memo.m4a") && !transcriber.askedFor.contains("elsewhere.mp3"))
+        // Transcribed already: not taken again.
+        #expect(service.transcribe([folder.appendingPathComponent("ballad.mp3")]) == 0)
+
+        // Switched on again: the memo still waiting is transcribed by itself.
+        service.setTranscribesSound(true)
+        #expect(await eventually(20) { store.text(for: folder.appendingPathComponent("memo.m4a")) == "soup made with pumpkin" })
+        #expect(await eventually(20) { await service.search("pumpkin soup", limit: 3).first?.url.lastPathComponent == "memo.m4a" })
+        #expect(transcriber.askedFor.filter { $0 == "ballad.mp3" }.count == 1)
+    }
+
     /// What the stream never reported is picked up all the same by the look taken every so often: files
     /// that were there before watching began, with the first look far off.
     @Test func theRegularLookFindsWhatTheStreamDidNotReport() async throws {
