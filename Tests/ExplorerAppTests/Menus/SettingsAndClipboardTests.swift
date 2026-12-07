@@ -61,7 +61,9 @@ extension UITests {
             for folder in ["Downloads/BuildLoop", "Downloads/zyx", "Downloads/zz3d"] {
                 try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
             }
-            UserDefaults.standard.set(["Downloads/BuildLoop", "Downloads/Old Project", "Downloads/zyx", "Downloads/zz3d"], forKey: FilingExclusions.key)
+            // A long list: the table scrolls, the window stays its size.
+            let many = (1...40).map { "Downloads/Project \($0)" }
+            UserDefaults.standard.set(["Downloads/BuildLoop", "Downloads/Old Project", "Downloads/zyx", "Downloads/zz3d"] + many, forKey: FilingExclusions.key)
             let world = TestWorld()
             world.windows.parksWindows = true
             var records = FilingRecords.inMemory()
@@ -74,8 +76,55 @@ extension UITests {
             try HiddenWindows.show(window, .belowDesktop)
             await HiddenWindows.settle(0.4)
             try HiddenWindows.checkNothingVisible()
-            try HiddenWindows.saveSnapshot(window, named: "settings-filing-exclusions")
+            try HiddenWindows.saveSnapshot(window, named: "settings-tab-general")
+            controller.select(.filing)
+            await HiddenWindows.settle(0.6)
+            try HiddenWindows.saveSnapshot(window, named: "settings-tab-filing")
             window.close()
+        }
+
+        /// The tabs: Semantic Search where there is a search by meaning, Filing where there is filing; another
+        /// tab titles and sizes the window; and the Filing tab is as large with sixty excluded items as with three,
+        /// its table scrolling.
+        @Test func theSettingsTabsSizeTheWindowAndALongListScrolls() throws {
+            defer { HiddenWindows.closeAll() }
+            let saved = UserDefaults.standard.object(forKey: FilingExclusions.key)
+            defer { UserDefaults.standard.set(saved, forKey: FilingExclusions.key) }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("explorer-tests-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let tag = UUID().uuidString.prefix(8)
+            UserDefaults.standard.set((1...3).map { "Downloads/few-\(tag)-\($0)" }, forKey: FilingExclusions.key)
+
+            let world = TestWorld()
+            world.windows.parksWindows = true
+            world.services.semanticSearch = PicturesOnly(reads: true)
+            var records = FilingRecords.inMemory()
+            records.asking = FilingAsking(home: root, reading: .bytes, runs: FilingRunStore(), setup: .inMemory(key: nil, automatic: false),
+                                          model: { _ in FilingAutopilotTests.Model() })
+            world.services.useFiling(records)
+            let controller = SettingsWindowController(services: world.services)
+            controller.show()
+            #expect(controller.tabs == [.general, .finder, .semanticSearch, .filing])
+            let window = try #require(controller.window)
+            let general = window.frame
+
+            controller.select(.filing)
+            #expect(controller.selectedTab == .filing && window.title == "Filing")
+            let few = window.frame
+            #expect(few.width > general.width, "the Filing tab is wider: \(few) after \(general)")
+            // The top stays where it was.
+            #expect(abs(few.maxY - general.maxY) < 1)
+            #expect(controller.model.exclusions?.count == 3)
+
+            FilingExclusions.set((1...60).map { "Downloads/many-\(tag)-\($0)" }, excluded: true)
+            #expect(controller.model.exclusions?.count == 63)
+            controller.fit()
+            #expect(window.frame.size == few.size, "\(window.frame.size) with 63 items, \(few.size) with 3")
+
+            controller.removeMissing()
+            #expect(controller.model.exclusions?.isEmpty == true)
+            controller.select(.semanticSearch)
+            #expect(window.title == "Semantic Search" && controller.shows(.transcribesSound) == false)
         }
 
         @Test func theSettingsWindowChangesExplorersOwnSettings() throws {
@@ -86,7 +135,10 @@ extension UITests {
             controller.show()
             #expect(world.windows.shown.count == 1)
             #expect(world.windows.problems.isEmpty)
-            #expect(controller.window?.title == "Explorer Settings")
+            // Tabs as Finder's settings has them, the window titled for the one shown; here no search by meaning
+            // and no filing, so no tabs for them.
+            #expect(controller.tabs == [.general, .finder] && controller.selectedTab == .general)
+            #expect(controller.window?.title == "General")
             // Off until it is chosen: opening Explorer never brings old tabs back.
             #expect(!controller.isOn(.reopensWindows))
             #expect(!controller.isOn(.hiddenFiles))
@@ -127,7 +179,10 @@ extension UITests {
             await HiddenWindows.settle(0.4)
             try HiddenWindows.checkNothingVisible()
             try HiddenWindows.saveSnapshot(window, named: "settings-window")
-            // And with the line under it, for each thing that line can say.
+            // The Semantic Search tab, with the line under the switch for pictures for each thing it can say.
+            controller.select(.semanticSearch)
+            await HiddenWindows.settle(0.4)
+            try HiddenWindows.saveSnapshot(window, named: "settings-tab-semantic-search")
             var status = SemanticIndexStatus()
             status.pictureModelDownload = 0.45
             controller.note(status)
