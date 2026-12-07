@@ -23,16 +23,9 @@
     <dict>
         <key>NSAllowsLocalNetworking</key><true/>
     </dict>
-    <!-- Updates (Sparkle, Sources/ExplorerApp/Services/Updates.swift): the list of releases, published with
-         each release (scripts/make-release.sh); the public half of the key each release is signed with; and
-         looking once a day without first asking (Explorer's Settings switch it off). -->
-    <key>SUFeedURL</key><string>https://github.com/jackn11/explorer/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key><string>DQUsSbSfizbVltZcVOEuLBy/qjFZWvXluyzoSvdrG6I=</string>
-    <key>SUEnableAutomaticChecks</key><true/>
-    <!-- Where credit for Suggest Places is bought. Without this key the Suggest Places sheet offers a key of
-         the user's own only. Requests about files never go to this address: it sells the credit and tells the
-         app how much is left. -->
-    <key>ExplorerCreditService</key><string>https://explorer-credit.jackn11.workers.dev</string>
+    <!-- This copy has no update feed (SUFeedURL) and no credit service (ExplorerCreditService): it never looks
+         for upstream releases, and Suggest Places offers only a key of the user's own. Updates come from
+         building it again from source. -->
     <key>NSDesktopFolderUsageDescription</key><string>Explorer shows and manages the files in your Desktop folder.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>Explorer shows and manages the files in your Documents folder.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>Explorer shows and manages the files in your Downloads folder.</string>
